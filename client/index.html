@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#06070a" />
     <meta name="color-scheme" content="dark" />
-    <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="/logo.svg?v=5" />
-    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=5" media="(prefers-color-scheme: dark)" />
-    <link rel="icon" type="image/svg+xml" href="/logo-light.svg?v=5" media="(prefers-color-scheme: light)" />
+    <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="/favicon-dark.svg?v=6" />
+    <link rel="icon" type="image/svg+xml" href="/favicon-dark.svg?v=6" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon-light.svg?v=6" media="(prefers-color-scheme: light)" />
     <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
     <link rel="dns-prefetch" href="https://image.tmdb.org" />
     <title>DramaList</title>
@@ -18,7 +18,7 @@
           var el = document.getElementById('dynamic-favicon');
           if (!el) return;
           el.type = 'image/svg+xml';
-          el.href = isDark ? '/logo.svg?v=5' : '/logo-light.svg?v=5';
+          el.href = isDark ? '/favicon-dark.svg?v=6' : '/favicon-light.svg?v=6';
         }
         if (mq) {
           syncFavicon(mq.matches);

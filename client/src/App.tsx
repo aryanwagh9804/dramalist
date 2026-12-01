@@ -240,7 +240,7 @@ export function App() {
           <div className="container top-bar">
             <div className="top-bar-row">
               <div className="brand">
-                <img src="/logo.svg?v=5" alt="DramaList" className="brand-full-logo" />
+                <img src="/logo.svg?v=6" alt="DramaList" className="brand-full-logo" />
                 <div className="brand-sub">{filters.region}</div>
               </div>
 
