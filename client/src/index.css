@@ -274,6 +274,34 @@ select option {
   font-weight: 600;
 }
 
+.platform-chip {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  flex-shrink: 0;
+}
+
+.platform-chip:active {
+  transform: scale(0.95);
+}
+
+.platform-chip.active {
+  background: #e93922;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 16px rgba(233, 57, 34, 0.35);
+}
+
 /* Hero Spotlight */
 .hero-card {
   position: relative;

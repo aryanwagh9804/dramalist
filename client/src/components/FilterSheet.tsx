@@ -61,7 +61,7 @@ export function FilterSheet({
       closeButton
       title="Filters & Sort"
       action={
-        <Button variant="filled" size="sm" onClick={() => onOpenChange(false)}>
+        <Button variant="filled" tint="#e93922" size="sm" onClick={() => onOpenChange(false)}>
           Done
         </Button>
       }

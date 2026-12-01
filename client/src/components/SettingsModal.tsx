@@ -31,7 +31,7 @@ export function SettingsModal({
       closeButton
       size="md"
       footer={
-        <Button variant="filled" onClick={() => onOpenChange(false)}>
+        <Button variant="filled" tint="#e93922" onClick={() => onOpenChange(false)}>
           Done
         </Button>
       }

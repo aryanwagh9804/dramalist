@@ -373,6 +373,7 @@ export function App() {
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
                   <Button
                     variant="filled"
+                    tint="#e93922"
                     size="md"
                     icon={<Info size={16} />}
                     onClick={() => setSelectedDrama(heroDrama)}
@@ -399,22 +400,18 @@ export function App() {
 
           {/* Platform & Genre Filter Bars (Discover tab) */}
           {tab === "discover" && (
-            <section style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 18 }}>
+            <section style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 16 }}>
               <div className="h-scroll">
-                {PLATFORM_TABS.map((p) => {
-                  const active = filters.provider === p.value;
-                  return (
-                    <Button
-                      key={p.value}
-                      size="md"
-                      variant={active ? "filled" : "glass"}
-                      style={{ flexShrink: 0 }}
-                      onClick={() => updateFilters({ provider: p.value, page: 1 })}
-                    >
-                      {p.label}
-                    </Button>
-                  );
-                })}
+                {PLATFORM_TABS.map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    className={`platform-chip ${filters.provider === p.value ? "active" : ""}`}
+                    onClick={() => updateFilters({ provider: p.value, page: 1 })}
+                  >
+                    {p.label}
+                  </button>
+                ))}
               </div>
 
               <div className="h-scroll">

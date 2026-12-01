@@ -62,6 +62,7 @@ export function DramaDetailSheet({
         active ? (
           <Button
             variant={saved ? "filled" : "glass"}
+            tint={saved ? "#e93922" : undefined}
             size="sm"
             icon={<Bookmark size={14} fill={saved ? "currentColor" : "none"} />}
             onClick={() => onToggleSave(active)}
