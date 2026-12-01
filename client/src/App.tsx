@@ -401,12 +401,20 @@ export function App() {
           {tab === "discover" && (
             <section style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 18 }}>
               <div className="h-scroll">
-                <SegmentedControl
-                  size="md"
-                  value={filters.provider}
-                  onValueChange={(val) => updateFilters({ provider: val, page: 1 })}
-                  items={PLATFORM_TABS}
-                />
+                {PLATFORM_TABS.map((p) => {
+                  const active = filters.provider === p.value;
+                  return (
+                    <Button
+                      key={p.value}
+                      size="md"
+                      variant={active ? "filled" : "glass"}
+                      style={{ flexShrink: 0 }}
+                      onClick={() => updateFilters({ provider: p.value, page: 1 })}
+                    >
+                      {p.label}
+                    </Button>
+                  );
+                })}
               </div>
 
               <div className="h-scroll">
