@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="130 275 725 215" xml:space="preserve">
 <desc>Created with Fabric.js 6.7.1</desc>
-<defs><filter id="darkModeIcon"><feColorMatrix type="matrix" values="-0.08 0 0 0 1  -0.85 0 0 0 1  -0.95 0 0 0 1  0 0 0 1 0"/></filter></defs>
+<defs><filter id="darkModeIcon" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="-0.08 0 0 0 1  -0.85 0 0 0 1  -0.95 0 0 0 1  0 0 0 1 0"/></filter></defs>
 
 <g transform="matrix(1.3312 0 0 1.3312 568.4281 384)" id="glyphGroup_textPair_1796118750106_0.7620055513906414">
 <g style="">
