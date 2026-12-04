@@ -1,10 +1,12 @@
 import type {
   BootstrapResponse,
+  CatalogId,
   DramaDetail,
   DramaFilters,
   DramasResponse,
   DramaSummary,
   Genre,
+  MediaType,
 } from "./types";
 
 const clientCache = new Map<string, { data: unknown; expiresAt: number }>();
@@ -30,13 +32,23 @@ export function clearClientCache() {
   clientCache.clear();
 }
 
-export async function fetchBootstrap(region: string): Promise<BootstrapResponse> {
+export async function fetchBootstrap(
+  region: string,
+  catalog: CatalogId,
+  language: string
+): Promise<BootstrapResponse> {
+  const params = new URLSearchParams({ region, catalog, language });
   const data = await cachedFetch<BootstrapResponse>(
-    `/api/bootstrap?region=${encodeURIComponent(region)}`,
+    `/api/bootstrap?${params.toString()}`,
     5 * 60 * 1000
   );
-  // Seed individual discover cache so switching back is 0ms
-  const defaultDiscoverUrl = `/api/dramas?region=${encodeURIComponent(region)}&sort_by=popularity.desc&page=1`;
+  const defaultDiscoverUrl = `/api/dramas?${new URLSearchParams({
+    catalog,
+    language,
+    region,
+    sort_by: "popularity.desc",
+    page: "1",
+  }).toString()}`;
   clientCache.set(defaultDiscoverUrl, {
     data: data.discover,
     expiresAt: Date.now() + 5 * 60 * 1000,
@@ -44,16 +56,27 @@ export async function fetchBootstrap(region: string): Promise<BootstrapResponse>
   return data;
 }
 
-export async function fetchGenres(): Promise<{ genres: Genre[] }> {
-  return cachedFetch("/api/genres", 60 * 60 * 1000);
+export async function fetchGenres(
+  catalog: CatalogId,
+  language: string
+): Promise<{ genres: Genre[] }> {
+  const params = new URLSearchParams({ catalog, language });
+  return cachedFetch(`/api/genres?${params.toString()}`, 60 * 60 * 1000);
 }
 
-export async function fetchTrending(region: string): Promise<{ results: DramaSummary[] }> {
-  return cachedFetch(`/api/dramas/trending?region=${encodeURIComponent(region)}`, 5 * 60 * 1000);
+export async function fetchTrending(
+  region: string,
+  catalog: CatalogId,
+  language: string
+): Promise<{ results: DramaSummary[] }> {
+  const params = new URLSearchParams({ region, catalog, language });
+  return cachedFetch(`/api/dramas/trending?${params.toString()}`, 5 * 60 * 1000);
 }
 
 export async function fetchDramas(filters: DramaFilters): Promise<DramasResponse> {
   const params = new URLSearchParams();
+  params.set("catalog", filters.catalog);
+  params.set("language", filters.language);
   if (filters.query) params.set("query", filters.query);
   if (filters.genre) params.set("genre", filters.genre);
   if (filters.provider && filters.provider !== "all") params.set("provider", filters.provider);
@@ -67,6 +90,12 @@ export async function fetchDramas(filters: DramaFilters): Promise<DramasResponse
   return cachedFetch(`/api/dramas?${params.toString()}`, 5 * 60 * 1000);
 }
 
-export async function fetchDramaDetail(id: number, region: string): Promise<DramaDetail> {
-  return cachedFetch(`/api/dramas/${id}?region=${encodeURIComponent(region)}`, 15 * 60 * 1000);
+export async function fetchDramaDetail(
+  id: number,
+  region: string,
+  mediaType: MediaType = "tv",
+  language = "en-US"
+): Promise<DramaDetail> {
+  const params = new URLSearchParams({ region, type: mediaType, language });
+  return cachedFetch(`/api/dramas/${id}?${params.toString()}`, 15 * 60 * 1000);
 }

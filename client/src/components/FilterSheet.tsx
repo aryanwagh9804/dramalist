@@ -1,6 +1,7 @@
 import { Button, SegmentedControl, Sheet, Slider } from "glisse";
+import { CATALOG_ITEMS, isMovieCatalog, REGION_ITEMS } from "../constants";
+import type { CatalogId, DramaFilters, Genre } from "../types";
 import { GlassSelect } from "./GlassSelect";
-import type { DramaFilters, Genre } from "../types";
 
 interface FilterSheetProps {
   open: boolean;
@@ -18,15 +19,6 @@ const PROVIDER_ITEMS = [
   { value: "337", label: "Disney+" },
   { value: "350", label: "Apple TV+" },
   { value: "638", label: "Rakuten Viki" },
-];
-
-const REGION_ITEMS = [
-  { value: "US", label: "United States (US)" },
-  { value: "IN", label: "India (IN)" },
-  { value: "KR", label: "South Korea (KR)" },
-  { value: "GB", label: "United Kingdom (GB)" },
-  { value: "CA", label: "Canada (CA)" },
-  { value: "JP", label: "Japan (JP)" },
 ];
 
 const YEAR_ITEMS = [
@@ -53,6 +45,8 @@ export function FilterSheet({
     ...genres.map((g) => ({ value: String(g.id), label: g.name })),
   ];
 
+  const isMovie = isMovieCatalog(filters.catalog);
+
   return (
     <Sheet
       open={open}
@@ -67,6 +61,17 @@ export function FilterSheet({
       }
     >
       <div className="sheet-stack" style={{ paddingInline: 4 }}>
+        <div className="filter-group">
+          <span className="filter-label">Catalog</span>
+          <GlassSelect
+            value={filters.catalog}
+            onValueChange={(val) =>
+              onChange({ catalog: val as CatalogId, genre: "", status: "all", page: 1 })
+            }
+            items={CATALOG_ITEMS}
+          />
+        </div>
+
         <div className="filter-group">
           <span className="filter-label">Sort By</span>
           <GlassSelect
@@ -143,21 +148,23 @@ export function FilterSheet({
           />
         </div>
 
-        <div className="filter-group">
-          <span className="filter-label">Airing Status</span>
-          <SegmentedControl
-            key={open ? "status-open" : "status-closed"}
-            size="md"
-            style={{ alignSelf: "flex-start" }}
-            value={filters.status}
-            onValueChange={(val) => onChange({ status: val, page: 1 })}
-            items={[
-              { value: "all", label: "All" },
-              { value: "returning", label: "Ongoing" },
-              { value: "ended", label: "Completed" },
-            ]}
-          />
-        </div>
+        {!isMovie && (
+          <div className="filter-group">
+            <span className="filter-label">Airing Status</span>
+            <SegmentedControl
+              key={open ? "status-open" : "status-closed"}
+              size="md"
+              style={{ alignSelf: "flex-start" }}
+              value={filters.status}
+              onValueChange={(val) => onChange({ status: val, page: 1 })}
+              items={[
+                { value: "all", label: "All" },
+                { value: "returning", label: "Ongoing" },
+                { value: "ended", label: "Completed" },
+              ]}
+            />
+          </div>
+        )}
 
         <Button
           variant="glass"

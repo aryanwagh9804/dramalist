@@ -10,25 +10,62 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button, Glass, SearchField, SegmentedControl, TabBar } from "glisse";
-import { GlassSelect } from "./components/GlassSelect";
-import { clearClientCache, fetchBootstrap, fetchDramas, fetchGenres, fetchTrending } from "./api";
+import {
+  clearClientCache,
+  fetchBootstrap,
+  fetchDramas,
+  fetchGenres,
+  fetchTrending,
+} from "./api";
 import { DramaCard } from "./components/DramaCard";
 import { DramaDetailSheet } from "./components/DramaDetailSheet";
 import { FilterSheet } from "./components/FilterSheet";
+import { GlassSelect } from "./components/GlassSelect";
 import { SettingsModal } from "./components/SettingsModal";
-import type { DramaFilters, DramaSummary, Genre } from "./types";
+import {
+  CATALOG_ITEMS,
+  getCatalogLabel,
+  LANGUAGE_ITEMS,
+  REGION_ITEMS,
+} from "./constants";
+import type { CatalogId, DramaFilters, DramaSummary, Genre } from "./types";
 
-const DEFAULT_FILTERS: DramaFilters = {
-  query: "",
-  genre: "",
-  provider: "all",
-  region: "US",
-  sort_by: "popularity.desc",
-  year: "",
-  min_rating: 0,
-  status: "all",
-  page: 1,
-};
+const PREFS_STORAGE_KEY = "dramalist_prefs_v1";
+const SAVED_STORAGE_KEY = "kdrama_saved_v1";
+
+function loadPrefs(): { catalog: CatalogId; language: string; region: string } {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        catalog: parsed.catalog || "kdrama",
+        language: parsed.language || "en-US",
+        region: parsed.region || "US",
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { catalog: "kdrama", language: "en-US", region: "US" };
+}
+
+function getInitialFilters(): DramaFilters {
+  const prefs = loadPrefs();
+  return {
+    catalog: prefs.catalog,
+    language: prefs.language,
+    region: prefs.region,
+    query: "",
+    genre: "",
+    provider: "all",
+    sort_by: "popularity.desc",
+    year: "",
+    min_rating: 0,
+    status: "all",
+    page: 1,
+  };
+}
 
 const PLATFORM_TABS = [
   { value: "all", label: "All" },
@@ -38,8 +75,6 @@ const PLATFORM_TABS = [
   { value: "350", label: "Apple TV+" },
   { value: "638", label: "Viki" },
 ];
-
-const SAVED_STORAGE_KEY = "kdrama_saved_v1";
 
 function loadSaved(): DramaSummary[] {
   try {
@@ -52,7 +87,7 @@ function loadSaved(): DramaSummary[] {
 
 export function App() {
   const [tab, setTab] = useState("discover");
-  const [filters, setFilters] = useState<DramaFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<DramaFilters>(getInitialFilters);
   const [searchInput, setSearchInput] = useState("");
   const [genres, setGenres] = useState<Genre[]>([]);
   const [dramas, setDramas] = useState<DramaSummary[]>([]);
@@ -79,6 +114,21 @@ export function App() {
     }
   }, [savedList]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PREFS_STORAGE_KEY,
+        JSON.stringify({
+          catalog: filters.catalog,
+          language: filters.language,
+          region: filters.region,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [filters.catalog, filters.language, filters.region]);
+
   const savedIds = useMemo(() => new Set(savedList.map((d) => d.id)), [savedList]);
 
   const toggleSave = useCallback((drama: DramaSummary) => {
@@ -99,13 +149,13 @@ export function App() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Single-request bootstrap on initial mount; refresh trending on region change
+  // Single-request bootstrap on initial mount; refresh genres & trending when catalog/language/region change
   useEffect(() => {
     let cancelled = false;
     if (!hasBootstrapped.current) {
       setLoading(true);
       setError("");
-      fetchBootstrap(filters.region)
+      fetchBootstrap(filters.region, filters.catalog, filters.language)
         .then((res) => {
           if (cancelled) return;
           hasBootstrapped.current = true;
@@ -124,22 +174,27 @@ export function App() {
           if (!cancelled) setLoading(false);
         });
     } else {
-      fetchTrending(filters.region)
-        .then((res) => {
-          if (!cancelled) setTrending(res.results);
+      Promise.all([
+        fetchGenres(filters.catalog, filters.language),
+        fetchTrending(filters.region, filters.catalog, filters.language),
+      ])
+        .then(([gRes, tRes]) => {
+          if (cancelled) return;
+          setGenres(gRes.genres);
+          setTrending(tRes.results);
         })
         .catch(() => {});
     }
     return () => {
       cancelled = true;
     };
-  }, [filters.region]);
+  }, [filters.region, filters.catalog, filters.language]);
 
   // Ensure genres are always populated (even after StrictMode remounts)
   useEffect(() => {
     if (genres.length > 0) return;
     let cancelled = false;
-    fetchGenres()
+    fetchGenres(filters.catalog, filters.language)
       .then((res) => {
         if (!cancelled) setGenres(res.genres);
       })
@@ -147,9 +202,9 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [genres.length]);
+  }, [genres.length, filters.catalog, filters.language]);
 
-  // Fetch filtered/paginated dramas on every filter change after initial bootstrap
+  // Fetch filtered/paginated items on every filter change after initial bootstrap
   const isFirstFilterRun = useRef(true);
   useEffect(() => {
     if (isFirstFilterRun.current) {
@@ -178,7 +233,7 @@ export function App() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load dramas");
+          setError(err instanceof Error ? err.message : "Failed to load titles");
         }
       })
       .finally(() => {
@@ -199,7 +254,19 @@ export function App() {
 
   const resetFilters = useCallback(() => {
     setSearchInput("");
-    setFilters((prev) => ({ ...DEFAULT_FILTERS, region: prev.region }));
+    setFilters((prev) => ({
+      catalog: prev.catalog,
+      language: prev.language,
+      region: prev.region,
+      query: "",
+      genre: "",
+      provider: "all",
+      sort_by: "popularity.desc",
+      year: "",
+      min_rating: 0,
+      status: "all",
+      page: 1,
+    }));
   }, []);
 
   const activeFilterCount = useMemo(() => {
@@ -230,6 +297,8 @@ export function App() {
     return dramas;
   }, [tab, trending, savedList, dramas]);
 
+  const catalogLabel = getCatalogLabel(filters.catalog);
+
   return (
     <>
       <div className="cinema-ambient" />
@@ -241,7 +310,9 @@ export function App() {
             <div className="top-bar-row">
               <div className="brand">
                 <img src="/logo.svg?v=6" alt="DramaList" className="brand-full-logo" />
-                <div className="brand-sub">{filters.region}</div>
+                <div className="brand-sub">
+                  {catalogLabel} · {filters.region}
+                </div>
               </div>
 
               <div className="mobile-only">
@@ -278,7 +349,7 @@ export function App() {
               <div className="search-row" style={{ flex: 1 }}>
                 <SearchField
                   size="md"
-                  placeholder="Search K-dramas..."
+                  placeholder={`Search ${catalogLabel}...`}
                   value={searchInput}
                   onValueChange={(val) => {
                     setSearchInput(val);
@@ -441,7 +512,7 @@ export function App() {
             </section>
           )}
 
-          {/* Section Heading */}
+          {/* Section Heading / Mobile Settings View */}
           {tab === "settings" ? (
             <section style={{ maxWidth: 520, marginTop: 8 }}>
               <h2 style={{ margin: "0 0 14px", fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em" }}>
@@ -458,21 +529,50 @@ export function App() {
                 }}
               >
                 <div className="filter-group">
+                  <span className="filter-label">Catalog</span>
+                  <GlassSelect
+                    value={filters.catalog}
+                    onValueChange={(catalog) => {
+                      updateFilters({
+                        catalog: catalog as CatalogId,
+                        genre: "",
+                        status: "all",
+                        page: 1,
+                      });
+                      setCacheNotice(`Switched catalog to ${getCatalogLabel(catalog as CatalogId)}.`);
+                    }}
+                    items={CATALOG_ITEMS}
+                  />
+                </div>
+
+                <div className="filter-group">
+                  <span className="filter-label">Metadata Language</span>
+                  <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
+                    Shows titles and synopses in your chosen language when available on TMDB.
+                  </p>
+                  <GlassSelect
+                    value={filters.language}
+                    onValueChange={(language) => {
+                      updateFilters({ language, page: 1 });
+                      const label = LANGUAGE_ITEMS.find((l) => l.value === language)?.label || language;
+                      setCacheNotice(`Language switched to ${label}.`);
+                    }}
+                    items={LANGUAGE_ITEMS}
+                  />
+                </div>
+
+                <div className="filter-group">
                   <span className="filter-label">Default Watch Region</span>
                   <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
                     Controls which country&apos;s Netflix, Prime Video, and Disney+ catalog availability is shown.
                   </p>
                   <GlassSelect
                     value={filters.region}
-                    onValueChange={(region) => updateFilters({ region, page: 1 })}
-                    items={[
-                      { value: "US", label: "United States (US)" },
-                      { value: "IN", label: "India (IN)" },
-                      { value: "KR", label: "South Korea (KR)" },
-                      { value: "GB", label: "United Kingdom (GB)" },
-                      { value: "CA", label: "Canada (CA)" },
-                      { value: "JP", label: "Japan (JP)" },
-                    ]}
+                    onValueChange={(region) => {
+                      updateFilters({ region, page: 1 });
+                      setCacheNotice(`Watch region switched to ${region}.`);
+                    }}
+                    items={REGION_ITEMS}
                   />
                 </div>
 
@@ -506,12 +606,12 @@ export function App() {
               >
                 <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em" }}>
                   {tab === "trending"
-                    ? "Trending in Korea & Worldwide"
+                    ? `Trending ${catalogLabel}`
                     : tab === "saved"
                     ? `Saved Watchlist (${savedList.length})`
                     : filters.query
                     ? `Results for "${filters.query}"`
-                    : "Explore K-Dramas"}
+                    : `Explore ${catalogLabel}`}
                 </h2>
                 {tab === "discover" && totalResults > 0 && !loading && (
                   <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
@@ -561,7 +661,7 @@ export function App() {
                   }}
                 >
                   <div style={{ fontSize: 17, fontWeight: 700 }}>
-                    {tab === "saved" ? "No saved K-dramas yet" : "No dramas match these filters"}
+                    {tab === "saved" ? "No saved titles yet" : "No titles match these filters"}
                   </div>
                   <div style={{ fontSize: 13, color: "var(--text-muted)", maxWidth: 340 }}>
                     {tab === "saved"
@@ -569,7 +669,7 @@ export function App() {
                       : "Try clearing a filter, switching Watch Region, or searching another title."}
                   </div>
                   {tab === "discover" && (
-                    <Button variant="filled" size="md" onClick={resetFilters}>
+                    <Button variant="filled" tint="#e93922" size="md" onClick={resetFilters}>
                       Reset Filters
                     </Button>
                   )}
@@ -579,7 +679,7 @@ export function App() {
                   <div className="drama-grid">
                     {displayedList.map((drama) => (
                       <DramaCard
-                        key={drama.id}
+                        key={`${drama.media_type || "tv"}-${drama.id}`}
                         drama={drama}
                         saved={savedIds.has(drama.id)}
                         onToggleSave={toggleSave}
@@ -596,7 +696,7 @@ export function App() {
                         loading={loadingMore}
                         onClick={() => updateFilters({ page: filters.page + 1 })}
                       >
-                        {loadingMore ? "Loading..." : "Load More K-Dramas"}
+                        {loadingMore ? "Loading..." : `Load More ${catalogLabel}`}
                       </Button>
                     </div>
                   )}
@@ -638,6 +738,7 @@ export function App() {
       <DramaDetailSheet
         drama={selectedDrama}
         region={filters.region}
+        language={filters.language}
         saved={selectedDrama ? savedIds.has(selectedDrama.id) : false}
         onClose={() => setSelectedDrama(null)}
         onToggleSave={toggleSave}
@@ -648,7 +749,13 @@ export function App() {
       <SettingsModal
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
+        catalog={filters.catalog}
+        language={filters.language}
         region={filters.region}
+        onCatalogChange={(catalog) =>
+          updateFilters({ catalog, genre: "", status: "all", page: 1 })
+        }
+        onLanguageChange={(language) => updateFilters({ language, page: 1 })}
         onRegionChange={(region) => updateFilters({ region, page: 1 })}
       />
     </>

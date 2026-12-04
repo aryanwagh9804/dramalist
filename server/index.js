@@ -14,7 +14,57 @@ app.use(cors());
 app.use(express.json());
 
 const cache = new Map();
-const MAX_CACHE_SIZE = 600;
+const MAX_CACHE_SIZE = 800;
+
+const CATALOGS = {
+  kdrama: {
+    mediaType: "tv",
+    originCountry: "KR",
+    withoutGenres: "10764,10767,10763",
+    horrorKeyword: "315058|313454",
+  },
+  kmovie: {
+    mediaType: "movie",
+    originCountry: "KR",
+    withoutGenres: "99",
+    horrorKeyword: null,
+  },
+  jdrama: {
+    mediaType: "tv",
+    originCountry: "JP",
+    withoutGenres: "10764,10767,10763,16",
+    horrorKeyword: "315058|325319",
+  },
+  anime: {
+    mediaType: "tv",
+    originCountry: "JP",
+    withGenres: "16",
+    withoutGenres: "10764,10767,10763",
+    horrorKeyword: "315058",
+  },
+  cdrama: {
+    mediaType: "tv",
+    originCountry: "CN",
+    withoutGenres: "10764,10767,10763",
+    horrorKeyword: "315058",
+  },
+  international: {
+    mediaType: "tv",
+    originCountry: "",
+    withoutGenres: "10764,10767,10763",
+    horrorKeyword: "315058",
+  },
+  intl_movies: {
+    mediaType: "movie",
+    originCountry: "",
+    withoutGenres: "",
+    horrorKeyword: null,
+  },
+};
+
+function getCatalogConfig(catalog = "kdrama") {
+  return CATALOGS[catalog] || CATALOGS.kdrama;
+}
 
 function getCache(key) {
   const entry = cache.get(key);
@@ -79,39 +129,59 @@ async function tmdbFetch(endpoint, params = {}, ttlMs = 15 * 60 * 1000) {
   return { data, cached: false };
 }
 
-function normalizeDrama(item, genreMap = {}) {
+function normalizeItem(item, genreMap = {}, mediaType = "tv") {
   const posterUrl = item.poster_path ? `${TMDB_IMG}/w342${item.poster_path}` : null;
   const backdropUrl = item.backdrop_path ? `${TMDB_IMG}/w1280${item.backdrop_path}` : null;
   const genres = item.genres
     ? item.genres.map((g) => g.name)
     : (item.genre_ids || []).map((id) => genreMap[id]).filter(Boolean);
 
+  const date = item.first_air_date || item.release_date || "";
+
   return {
     id: item.id,
-    name: item.name,
-    original_name: item.original_name || item.name,
+    media_type: item.media_type || mediaType,
+    name: item.name || item.title || "Untitled",
+    original_name: item.original_name || item.original_title || item.name || item.title || "",
     overview: item.overview || "No synopsis available yet.",
     poster_url: posterUrl,
     backdrop_url: backdropUrl,
-    first_air_date: item.first_air_date || "",
-    year: item.first_air_date ? item.first_air_date.slice(0, 4) : "",
+    first_air_date: date,
+    year: date ? date.slice(0, 4) : "",
     vote_average: Number((item.vote_average || 0).toFixed(1)),
     vote_count: item.vote_count || 0,
     popularity: item.popularity || 0,
     genre_ids: item.genre_ids || (item.genres ? item.genres.map((g) => g.id) : []),
     genres,
-    origin_country: item.origin_country || ["KR"],
-    original_language: item.original_language || "ko",
+    origin_country: item.origin_country || [],
+    original_language: item.original_language || "",
   };
 }
 
-async function getGenresAndMap() {
-  const { data } = await tmdbFetch("/genre/tv/list", { language: "en-US" }, 24 * 60 * 60 * 1000);
-  const rawGenres = data.genres || [];
-  const hasHorror = rawGenres.some((g) => g.id === 315058 || g.name.toLowerCase() === "horror");
-  const genres = hasHorror
-    ? rawGenres
-    : [...rawGenres, { id: 315058, name: "Horror" }].sort((a, b) => a.name.localeCompare(b.name));
+async function getGenresAndMap(mediaType = "tv", language = "en-US") {
+  const { data } = await tmdbFetch(`/genre/${mediaType}/list`, { language }, 24 * 60 * 60 * 1000);
+  let rawGenres = data.genres || [];
+
+  // Fill any untranslated (null) genre names from English fallback
+  if (language !== "en-US" && rawGenres.some((g) => !g.name)) {
+    const enData = await tmdbFetch(`/genre/${mediaType}/list`, { language: "en-US" }, 24 * 60 * 60 * 1000);
+    const enMap = Object.fromEntries((enData.data.genres || []).map((g) => [g.id, g.name]));
+    rawGenres = rawGenres.map((g) => ({ ...g, name: g.name || enMap[g.id] || String(g.id) }));
+  }
+
+  let genres = rawGenres;
+
+  if (mediaType === "tv") {
+    const hasHorror = rawGenres.some(
+      (g) => g.id === 315058 || (g.name || "").toLowerCase() === "horror"
+    );
+    genres = hasHorror
+      ? rawGenres
+      : [...rawGenres, { id: 315058, name: "Horror" }].sort((a, b) =>
+          (a.name || "").localeCompare(b.name || "")
+        );
+  }
+
   const map = {};
   for (const g of genres) {
     map[g.id] = g.name;
@@ -119,51 +189,149 @@ async function getGenresAndMap() {
   return { genres, map };
 }
 
+function buildDiscoverParams({
+  cfg,
+  region,
+  language,
+  sort_by,
+  page,
+  genre,
+  provider,
+  year,
+  min_rating,
+  status,
+}) {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const tomorrowStr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const dateField = cfg.mediaType === "movie" ? "primary_release_date" : "first_air_date";
+
+  let effectiveSort = sort_by || "popularity.desc";
+  if (effectiveSort === "upcoming") {
+    effectiveSort = "popularity.desc";
+  } else if (cfg.mediaType === "movie" && effectiveSort.startsWith("first_air_date")) {
+    effectiveSort = effectiveSort.replace("first_air_date", "primary_release_date");
+  }
+
+  const params = {
+    language,
+    sort_by: effectiveSort,
+    page,
+    watch_region: region,
+  };
+
+  if (cfg.originCountry) {
+    params.with_origin_country = cfg.originCountry;
+  }
+
+  if (genre) {
+    if (String(genre) === "315058" && cfg.mediaType === "tv") {
+      params.with_keywords = cfg.horrorKeyword || "315058";
+      if (cfg.withGenres) params.with_genres = cfg.withGenres;
+      if (cfg.withoutGenres) params.without_genres = cfg.withoutGenres;
+    } else {
+      params.with_genres = cfg.withGenres ? `${cfg.withGenres},${genre}` : genre;
+      if (cfg.withoutGenres && !["10764", "10767", "10763", "16", "99"].includes(String(genre))) {
+        params.without_genres = cfg.withoutGenres;
+      }
+    }
+  } else {
+    if (cfg.withGenres) params.with_genres = cfg.withGenres;
+    if (cfg.withoutGenres) params.without_genres = cfg.withoutGenres;
+  }
+
+  if (provider && provider !== "all") {
+    params.with_watch_providers = provider;
+    params.with_watch_monetization_types = "flatrate|free|ads";
+  }
+
+  if (sort_by === "upcoming") {
+    params[`${dateField}.gte`] = tomorrowStr;
+  } else if (sort_by === "first_air_date.desc" && !year) {
+    params[`${dateField}.lte`] = todayStr;
+  }
+
+  if (year) {
+    if (year === "2020s") {
+      params[`${dateField}.gte`] = "2020-01-01";
+    } else if (year === "2010s") {
+      params[`${dateField}.gte`] = "2010-01-01";
+      params[`${dateField}.lte`] = "2019-12-31";
+    } else if (/^\d{4}$/.test(year)) {
+      if (cfg.mediaType === "movie") {
+        params.primary_release_year = year;
+      } else {
+        params.first_air_date_year = year;
+      }
+    }
+  }
+
+  if (Number(min_rating) > 0) {
+    params["vote_average.gte"] = min_rating;
+    params["vote_count.gte"] = 15;
+  } else if (sort_by === "vote_average.desc") {
+    params["vote_count.gte"] = 50;
+  }
+
+  if (cfg.mediaType === "tv") {
+    if (status === "returning") params.with_status = "0";
+    else if (status === "ended") params.with_status = "3";
+  }
+
+  return params;
+}
+
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, cacheEntries: cache.size });
 });
 
-// Single-request bootstrap for instant initial paint
 app.get("/api/bootstrap", async (req, res) => {
   const region = req.query.region || "US";
+  const catalog = req.query.catalog || "kdrama";
+  const language = req.query.language || "en-US";
+  const cfg = getCatalogConfig(catalog);
+
   try {
+    const trendingParams = {
+      language,
+      sort_by: "popularity.desc",
+      watch_region: region,
+      "vote_count.gte": 10,
+      page: 1,
+    };
+    if (cfg.originCountry) trendingParams.with_origin_country = cfg.originCountry;
+    if (cfg.withGenres) trendingParams.with_genres = cfg.withGenres;
+    if (cfg.withoutGenres) trendingParams.without_genres = cfg.withoutGenres;
+
+    const discoverParams = buildDiscoverParams({
+      cfg,
+      region,
+      language,
+      sort_by: "popularity.desc",
+      page: 1,
+      genre: "",
+      provider: "all",
+      year: "",
+      min_rating: "0",
+      status: "all",
+    });
+
     const [{ genres, map }, trendingRes, discoverRes] = await Promise.all([
-      getGenresAndMap(),
-      tmdbFetch(
-        "/discover/tv",
-        {
-          with_origin_country: "KR",
-          without_genres: "10764,10767,10763",
-          sort_by: "popularity.desc",
-          watch_region: region,
-          "vote_count.gte": 10,
-          page: 1,
-        },
-        15 * 60 * 1000
-      ),
-      tmdbFetch(
-        "/discover/tv",
-        {
-          with_origin_country: "KR",
-          without_genres: "10764,10767,10763",
-          language: "en-US",
-          sort_by: "popularity.desc",
-          page: 1,
-          watch_region: region,
-        },
-        15 * 60 * 1000
-      ),
+      getGenresAndMap(cfg.mediaType, language),
+      tmdbFetch(`/discover/${cfg.mediaType}`, trendingParams, 15 * 60 * 1000),
+      tmdbFetch(`/discover/${cfg.mediaType}`, discoverParams, 15 * 60 * 1000),
     ]);
 
     res.set("Cache-Control", "public, max-age=180");
     res.json({
       genres,
-      trending: (trendingRes.data.results || []).slice(0, 12).map((d) => normalizeDrama(d, map)),
+      trending: (trendingRes.data.results || [])
+        .slice(0, 12)
+        .map((d) => normalizeItem(d, map, cfg.mediaType)),
       discover: {
         page: discoverRes.data.page || 1,
         total_pages: Math.min(discoverRes.data.total_pages || 1, 500),
         total_results: discoverRes.data.total_results || 0,
-        results: (discoverRes.data.results || []).map((d) => normalizeDrama(d, map)),
+        results: (discoverRes.data.results || []).map((d) => normalizeItem(d, map, cfg.mediaType)),
       },
     });
   } catch (err) {
@@ -172,8 +340,11 @@ app.get("/api/bootstrap", async (req, res) => {
 });
 
 app.get("/api/genres", async (req, res) => {
+  const catalog = req.query.catalog || "kdrama";
+  const language = req.query.language || "en-US";
+  const cfg = getCatalogConfig(catalog);
   try {
-    const { genres } = await getGenresAndMap();
+    const { genres } = await getGenresAndMap(cfg.mediaType, language);
     res.set("Cache-Control", "public, max-age=3600");
     res.json({ genres });
   } catch (err) {
@@ -183,25 +354,31 @@ app.get("/api/genres", async (req, res) => {
 
 app.get("/api/dramas/trending", async (req, res) => {
   const region = req.query.region || "US";
+  const catalog = req.query.catalog || "kdrama";
+  const language = req.query.language || "en-US";
+  const cfg = getCatalogConfig(catalog);
+
   try {
-    const { map } = await getGenresAndMap();
-    const { data, cached } = await tmdbFetch(
-      "/discover/tv",
-      {
-        with_origin_country: "KR",
-        without_genres: "10764,10767,10763",
-        sort_by: "popularity.desc",
-        watch_region: region,
-        "vote_count.gte": 10,
-        page: 1,
-      },
-      15 * 60 * 1000
-    );
+    const { map } = await getGenresAndMap(cfg.mediaType, language);
+    const params = {
+      language,
+      sort_by: "popularity.desc",
+      watch_region: region,
+      "vote_count.gte": 10,
+      page: 1,
+    };
+    if (cfg.originCountry) params.with_origin_country = cfg.originCountry;
+    if (cfg.withGenres) params.with_genres = cfg.withGenres;
+    if (cfg.withoutGenres) params.without_genres = cfg.withoutGenres;
+
+    const { data, cached } = await tmdbFetch(`/discover/${cfg.mediaType}`, params, 15 * 60 * 1000);
 
     res.set("X-Cache", cached ? "HIT" : "MISS");
     res.set("Cache-Control", "public, max-age=300");
     res.json({
-      results: (data.results || []).slice(0, 12).map((d) => normalizeDrama(d, map)),
+      results: (data.results || [])
+        .slice(0, 12)
+        .map((d) => normalizeItem(d, map, cfg.mediaType)),
     });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -214,6 +391,8 @@ app.get("/api/dramas", async (req, res) => {
     genre = "",
     provider = "",
     region = "US",
+    catalog = "kdrama",
+    language = "en-US",
     sort_by = "popularity.desc",
     year = "",
     min_rating = "0",
@@ -221,23 +400,40 @@ app.get("/api/dramas", async (req, res) => {
     page = "1",
   } = req.query;
 
+  const cfg = getCatalogConfig(catalog);
+
   try {
-    const { map } = await getGenresAndMap();
+    const { map } = await getGenresAndMap(cfg.mediaType, language);
 
     if (query.trim()) {
-      const { data, cached } = await tmdbFetch("/search/tv", {
+      const { data, cached } = await tmdbFetch(`/search/${cfg.mediaType}`, {
         query: query.trim(),
-        language: "en-US",
+        language,
         page,
       });
 
-      let filtered = (data.results || []).filter(
-        (d) =>
-          (d.origin_country && d.origin_country.includes("KR")) ||
-          d.original_language === "ko"
-      );
+      let filtered = data.results || [];
 
-      if (genre) {
+      if (cfg.originCountry) {
+        if (cfg.mediaType === "tv") {
+          filtered = filtered.filter(
+            (d) => d.origin_country && d.origin_country.includes(cfg.originCountry)
+          );
+        } else {
+          const langMap = { KR: "ko", JP: "ja", CN: "zh" };
+          const targetLang = langMap[cfg.originCountry];
+          if (targetLang) {
+            filtered = filtered.filter((d) => d.original_language === targetLang);
+          }
+        }
+      }
+
+      if (cfg.withGenres) {
+        const reqIds = cfg.withGenres.split(",").map(Number);
+        filtered = filtered.filter((d) => reqIds.every((id) => (d.genre_ids || []).includes(id)));
+      }
+
+      if (genre && String(genre) !== "315058") {
         const gIds = genre.split(",").map(Number);
         filtered = filtered.filter((d) => gIds.some((id) => (d.genre_ids || []).includes(id)));
       }
@@ -250,69 +446,24 @@ app.get("/api/dramas", async (req, res) => {
         page: data.page || 1,
         total_pages: data.total_pages || 1,
         total_results: filtered.length,
-        results: filtered.map((d) => normalizeDrama(d, map)),
+        results: filtered.map((d) => normalizeItem(d, map, cfg.mediaType)),
       });
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const tomorrowStr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-    const effectiveSort = sort_by === "upcoming" ? "popularity.desc" : sort_by;
-
-    const discoverParams = {
-      with_origin_country: "KR",
-      language: "en-US",
-      sort_by: effectiveSort,
+    const discoverParams = buildDiscoverParams({
+      cfg,
+      region,
+      language,
+      sort_by,
       page,
-      watch_region: region,
-    };
+      genre,
+      provider,
+      year,
+      min_rating,
+      status,
+    });
 
-    if (genre) {
-      if (String(genre) === "315058") {
-        discoverParams.with_keywords = "315058|313454";
-        discoverParams.without_genres = "10764,10767,10763";
-      } else {
-        discoverParams.with_genres = genre;
-        if (!["10764", "10767", "10763"].includes(String(genre))) {
-          discoverParams.without_genres = "10764,10767,10763";
-        }
-      }
-    } else {
-      discoverParams.without_genres = "10764,10767,10763";
-    }
-
-    if (provider && provider !== "all") {
-      discoverParams.with_watch_providers = provider;
-      discoverParams.with_watch_monetization_types = "flatrate|free|ads";
-    }
-
-    if (sort_by === "upcoming") {
-      discoverParams["first_air_date.gte"] = tomorrowStr;
-    } else if (sort_by === "first_air_date.desc" && !year) {
-      discoverParams["first_air_date.lte"] = todayStr;
-    }
-
-    if (year) {
-      if (year === "2020s") {
-        discoverParams["first_air_date.gte"] = "2020-01-01";
-      } else if (year === "2010s") {
-        discoverParams["first_air_date.gte"] = "2010-01-01";
-        discoverParams["first_air_date.lte"] = "2019-12-31";
-      } else if (/^\d{4}$/.test(year)) {
-        discoverParams.first_air_date_year = year;
-      }
-    }
-
-    if (Number(min_rating) > 0) {
-      discoverParams["vote_average.gte"] = min_rating;
-      discoverParams["vote_count.gte"] = 15;
-    } else if (sort_by === "vote_average.desc") {
-      discoverParams["vote_count.gte"] = 50;
-    }
-
-    if (status === "returning") discoverParams.with_status = "0";
-    else if (status === "ended") discoverParams.with_status = "3";
-
-    const { data, cached } = await tmdbFetch("/discover/tv", discoverParams);
+    const { data, cached } = await tmdbFetch(`/discover/${cfg.mediaType}`, discoverParams);
     res.set("X-Cache", cached ? "HIT" : "MISS");
     res.set("Cache-Control", "public, max-age=180");
 
@@ -320,7 +471,7 @@ app.get("/api/dramas", async (req, res) => {
       page: data.page || 1,
       total_pages: Math.min(data.total_pages || 1, 500),
       total_results: data.total_results || 0,
-      results: (data.results || []).map((d) => normalizeDrama(d, map)),
+      results: (data.results || []).map((d) => normalizeItem(d, map, cfg.mediaType)),
     });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -330,16 +481,28 @@ app.get("/api/dramas", async (req, res) => {
 app.get("/api/dramas/:id", async (req, res) => {
   const { id } = req.params;
   const region = req.query.region || "US";
+  const mediaType = req.query.type === "movie" ? "movie" : "tv";
+  const language = req.query.language || "en-US";
 
   try {
     const { data, cached } = await tmdbFetch(
-      `/tv/${id}`,
+      `/${mediaType}/${id}`,
       {
-        language: "en-US",
-        append_to_response: "credits,watch/providers,recommendations",
+        language,
+        append_to_response: "credits,watch/providers,recommendations,videos",
       },
       30 * 60 * 1000
     );
+
+    let overview = data.overview;
+    if (!overview && language !== "en-US") {
+      try {
+        const fallback = await tmdbFetch(`/${mediaType}/${id}`, { language: "en-US" }, 30 * 60 * 1000);
+        overview = fallback.data.overview;
+      } catch {
+        // ignore fallback errors
+      }
+    }
 
     const wpRoot = data["watch/providers"]?.results || {};
     const wpRegion = wpRoot[region] || wpRoot.US || wpRoot.KR || {};
@@ -350,16 +513,22 @@ app.get("/api/dramas/:id", async (req, res) => {
         logo_url: p.logo_path ? `${TMDB_IMG}/w92${p.logo_path}` : null,
       }));
 
+    const videos = data.videos?.results || [];
+    const trailer =
+      videos.find((v) => v.site === "YouTube" && v.type === "Trailer") ||
+      videos.find((v) => v.site === "YouTube");
+
     res.set("X-Cache", cached ? "HIT" : "MISS");
     res.set("Cache-Control", "public, max-age=600");
 
     res.json({
-      ...normalizeDrama(data),
+      ...normalizeItem({ ...data, overview }, {}, mediaType),
       tagline: data.tagline || "",
-      number_of_seasons: data.number_of_seasons || 1,
+      number_of_seasons: data.number_of_seasons || (mediaType === "movie" ? 0 : 1),
       number_of_episodes: data.number_of_episodes || 0,
-      episode_run_time: data.episode_run_time || [],
+      runtime: data.runtime || (data.episode_run_time ? data.episode_run_time[0] : 0) || 0,
       status: data.status || "Unknown",
+      trailer_key: trailer ? trailer.key : null,
       networks: (data.networks || []).map((n) => ({
         id: n.id,
         name: n.name,
@@ -378,24 +547,18 @@ app.get("/api/dramas/:id", async (req, res) => {
         link: wpRegion.link || null,
       },
       recommendations: (data.recommendations?.results || [])
-        .filter(
-          (r) =>
-            (r.origin_country && r.origin_country.includes("KR")) ||
-            r.original_language === "ko"
-        )
         .slice(0, 8)
-        .map((r) => normalizeDrama(r)),
+        .map((r) => normalizeItem(r, {}, mediaType)),
     });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }
 });
 
-// Pre-warm cache on startup for light-speed initial loads
 async function warmCache() {
   try {
     await Promise.all([
-      getGenresAndMap(),
+      getGenresAndMap("tv", "en-US"),
       tmdbFetch("/discover/tv", {
         with_origin_country: "KR",
         without_genres: "10764,10767,10763",
@@ -412,26 +575,6 @@ async function warmCache() {
         page: 1,
         watch_region: "US",
       }),
-      tmdbFetch("/discover/tv", {
-        with_origin_country: "KR",
-        without_genres: "10764,10767,10763",
-        language: "en-US",
-        sort_by: "popularity.desc",
-        page: 1,
-        watch_region: "US",
-        with_watch_providers: "8",
-        with_watch_monetization_types: "flatrate|free|ads",
-      }),
-      tmdbFetch("/discover/tv", {
-        with_origin_country: "KR",
-        without_genres: "10764,10767,10763",
-        language: "en-US",
-        sort_by: "popularity.desc",
-        page: 1,
-        watch_region: "US",
-        with_watch_providers: "9|119",
-        with_watch_monetization_types: "flatrate|free|ads",
-      }),
     ]);
     console.log("TMDB cache pre-warmed.");
   } catch (err) {
@@ -441,7 +584,7 @@ async function warmCache() {
 
 if (require.main === module) {
   app.listen(PORT, () => {
-    console.log(`K-Drama API server running on http://localhost:${PORT}`);
+    console.log(`DramaList API server running on http://localhost:${PORT}`);
     warmCache();
   });
 }

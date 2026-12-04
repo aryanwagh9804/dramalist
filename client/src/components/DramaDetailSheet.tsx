@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bookmark, ExternalLink, Star, Tv } from "lucide-react";
+import { Bookmark, ExternalLink, Play, Star, Tv } from "lucide-react";
 import { Button, Glass, Sheet, Spinner } from "glisse";
 import { fetchDramaDetail } from "../api";
 import type { DramaDetail, DramaSummary } from "../types";
@@ -7,6 +7,7 @@ import type { DramaDetail, DramaSummary } from "../types";
 interface DramaDetailSheetProps {
   drama: DramaSummary | null;
   region: string;
+  language: string;
   saved: boolean;
   onClose: () => void;
   onToggleSave: (drama: DramaSummary) => void;
@@ -16,6 +17,7 @@ interface DramaDetailSheetProps {
 export function DramaDetailSheet({
   drama,
   region,
+  language,
   saved,
   onClose,
   onToggleSave,
@@ -31,7 +33,7 @@ export function DramaDetailSheet({
     }
     let cancelled = false;
     setLoading(true);
-    fetchDramaDetail(drama.id, region)
+    fetchDramaDetail(drama.id, region, drama.media_type || "tv", language)
       .then((res) => {
         if (!cancelled) setDetail(res);
       })
@@ -42,7 +44,7 @@ export function DramaDetailSheet({
     return () => {
       cancelled = true;
     };
-  }, [drama?.id, region]);
+  }, [drama?.id, drama?.media_type, region, language]);
 
   const active = detail || drama;
   const providers = detail?.watch_providers?.flatrate?.length
@@ -57,7 +59,7 @@ export function DramaDetailSheet({
       }}
       handle
       closeButton
-      title={active ? active.name : "Drama Details"}
+      title={active ? active.name : "Details"}
       action={
         active ? (
           <Button
@@ -123,7 +125,7 @@ export function DramaDetailSheet({
               >
                 {active.name}
               </h2>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                 {active.vote_average > 0 && (
                   <Glass variant="clear" style={{ padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
                     <Star size={12} fill="#fbbf24" color="#fbbf24" />
@@ -135,7 +137,11 @@ export function DramaDetailSheet({
                     {active.year}
                   </Glass>
                 )}
-                {detail?.number_of_episodes ? (
+                {detail?.media_type === "movie" && detail.runtime > 0 ? (
+                  <Glass variant="clear" style={{ padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 600 }}>
+                    {detail.runtime} min
+                  </Glass>
+                ) : detail?.number_of_episodes ? (
                   <Glass variant="clear" style={{ padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 600 }}>
                     {detail.number_of_seasons}S · {detail.number_of_episodes} Ep
                   </Glass>
@@ -148,6 +154,19 @@ export function DramaDetailSheet({
               </div>
             </div>
           </div>
+
+          {detail?.trailer_key && (
+            <a
+              href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
+              target="_blank"
+              rel="noreferrer"
+              style={{ textDecoration: "none", alignSelf: "flex-start" }}
+            >
+              <Button variant="filled" tint="#e93922" size="md" icon={<Play size={14} fill="currentColor" />}>
+                Watch Official Trailer
+              </Button>
+            </a>
+          )}
 
           {active.genres.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -223,7 +242,7 @@ export function DramaDetailSheet({
               </div>
             ) : (
               <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                No streaming info listed for {region}. Try switching Watch Region in Filters.
+                No streaming info listed for {region}. Try switching Watch Region in Filters or Preferences.
               </div>
             )}
           </div>

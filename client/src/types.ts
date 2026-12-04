@@ -1,3 +1,14 @@
+export type MediaType = "tv" | "movie";
+
+export type CatalogId =
+  | "kdrama"
+  | "kmovie"
+  | "jdrama"
+  | "anime"
+  | "cdrama"
+  | "international"
+  | "intl_movies";
+
 export interface Genre {
   id: number;
   name: string;
@@ -5,6 +16,7 @@ export interface Genre {
 
 export interface DramaSummary {
   id: number;
+  media_type: MediaType;
   name: string;
   original_name: string;
   overview: string;
@@ -38,8 +50,9 @@ export interface DramaDetail extends DramaSummary {
   tagline: string;
   number_of_seasons: number;
   number_of_episodes: number;
-  episode_run_time: number[];
+  runtime: number;
   status: string;
+  trailer_key: string | null;
   networks: { id: number; name: string; logo_url: string | null }[];
   cast: CastMember[];
   watch_providers: {
@@ -52,6 +65,8 @@ export interface DramaDetail extends DramaSummary {
 }
 
 export interface DramaFilters {
+  catalog: CatalogId;
+  language: string;
   query: string;
   genre: string;
   provider: string;
