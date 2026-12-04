@@ -4,6 +4,7 @@ export type CatalogId =
   | "kdrama"
   | "kmovie"
   | "jdrama"
+  | "jmovie"
   | "anime"
   | "cdrama"
   | "international"

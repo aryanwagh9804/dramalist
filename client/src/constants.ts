@@ -4,6 +4,7 @@ export const CATALOG_ITEMS: { value: CatalogId; label: string; shortLabel: strin
   { value: "kdrama", label: "K-Drama (Korean Series)", shortLabel: "K-Drama" },
   { value: "kmovie", label: "Korean Movies", shortLabel: "K-Movies" },
   { value: "jdrama", label: "Japanese Drama (J-Drama)", shortLabel: "J-Drama" },
+  { value: "jmovie", label: "Japanese Movies", shortLabel: "J-Movies" },
   { value: "anime", label: "Japanese Anime", shortLabel: "Anime" },
   { value: "cdrama", label: "Chinese Drama (C-Drama)", shortLabel: "C-Drama" },
   { value: "international", label: "International Series", shortLabel: "International" },
@@ -31,5 +32,5 @@ export function getCatalogLabel(catalog: CatalogId): string {
 }
 
 export function isMovieCatalog(catalog: CatalogId): boolean {
-  return catalog === "kmovie" || catalog === "intl_movies";
+  return catalog === "kmovie" || catalog === "jmovie" || catalog === "intl_movies";
 }

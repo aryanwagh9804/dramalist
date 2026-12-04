@@ -35,6 +35,12 @@ const CATALOGS = {
     withoutGenres: "10764,10767,10763,16",
     horrorKeyword: "315058|325319",
   },
+  jmovie: {
+    mediaType: "movie",
+    originCountry: "JP",
+    withoutGenres: "99",
+    horrorKeyword: null,
+  },
   anime: {
     mediaType: "tv",
     originCountry: "JP",
