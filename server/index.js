@@ -488,14 +488,16 @@ app.get("/api/dramas/:id", async (req, res) => {
   const { id } = req.params;
   const region = req.query.region || "US";
   const mediaType = req.query.type === "movie" ? "movie" : "tv";
+  const catalog = req.query.catalog || (mediaType === "movie" ? "kmovie" : "kdrama");
   const language = req.query.language || "en-US";
+  const cfg = getCatalogConfig(catalog);
 
   try {
     const { data, cached } = await tmdbFetch(
       `/${mediaType}/${id}`,
       {
         language,
-        append_to_response: "credits,watch/providers,recommendations,videos",
+        append_to_response: "credits,watch/providers,recommendations,similar,videos",
       },
       30 * 60 * 1000
     );
@@ -523,6 +525,67 @@ app.get("/api/dramas/:id", async (req, res) => {
     const trailer =
       videos.find((v) => v.site === "YouTube" && v.type === "Trailer") ||
       videos.find((v) => v.site === "YouTube");
+
+    const langMap = { KR: "ko", JP: "ja", CN: "zh" };
+    const matchesCatalog = (r) => {
+      if (r.id === data.id) return false;
+      if (cfg.originCountry) {
+        const hasCountry = r.origin_country && r.origin_country.includes(cfg.originCountry);
+        const hasLang = r.original_language === langMap[cfg.originCountry];
+        if (!hasCountry && !hasLang) return false;
+      }
+      if (cfg.withGenres) {
+        const reqIds = cfg.withGenres.split(",").map(Number);
+        if (!reqIds.every((gid) => (r.genre_ids || []).includes(gid))) return false;
+      }
+      return true;
+    };
+
+    const combinedPool = [
+      ...(data.recommendations?.results || []),
+      ...(data.similar?.results || []),
+    ];
+    const seenRecIds = new Set();
+    let recs = [];
+    for (const r of combinedPool) {
+      if (!seenRecIds.has(r.id) && matchesCatalog(r)) {
+        seenRecIds.add(r.id);
+        recs.push(r);
+      }
+    }
+
+    if (recs.length < 4) {
+      try {
+        const genreIds = (data.genres || [])
+          .map((g) => g.id)
+          .filter((gid) => ![10764, 10767, 10763].includes(gid))
+          .slice(0, 2)
+          .join(",");
+        const fallbackParams = {
+          language,
+          sort_by: "popularity.desc",
+          page: 1,
+          watch_region: region,
+        };
+        if (cfg.originCountry) fallbackParams.with_origin_country = cfg.originCountry;
+        if (cfg.withGenres) {
+          fallbackParams.with_genres = genreIds ? `${cfg.withGenres},${genreIds}` : cfg.withGenres;
+        } else if (genreIds) {
+          fallbackParams.with_genres = genreIds;
+        }
+        if (cfg.withoutGenres) fallbackParams.without_genres = cfg.withoutGenres;
+
+        const fb = await tmdbFetch(`/discover/${mediaType}`, fallbackParams, 15 * 60 * 1000);
+        for (const r of fb.data.results || []) {
+          if (!seenRecIds.has(r.id) && r.id !== data.id) {
+            seenRecIds.add(r.id);
+            recs.push(r);
+          }
+        }
+      } catch {
+        // ignore fallback error
+      }
+    }
 
     res.set("X-Cache", cached ? "HIT" : "MISS");
     res.set("Cache-Control", "public, max-age=600");
@@ -553,9 +616,7 @@ app.get("/api/dramas/:id", async (req, res) => {
         ads: formatProviders(wpRegion.ads),
         link: wpRegion.link || null,
       },
-      recommendations: (data.recommendations?.results || [])
-        .slice(0, 8)
-        .map((r) => normalizeItem(r, {}, mediaType)),
+      recommendations: recs.slice(0, 8).map((r) => normalizeItem(r, {}, mediaType)),
     });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });

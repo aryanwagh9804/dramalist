@@ -94,8 +94,9 @@ export async function fetchDramaDetail(
   id: number,
   region: string,
   mediaType: MediaType = "tv",
-  language = "en-US"
+  language = "en-US",
+  catalog: CatalogId = "kdrama"
 ): Promise<DramaDetail> {
-  const params = new URLSearchParams({ region, type: mediaType, language });
+  const params = new URLSearchParams({ region, type: mediaType, language, catalog });
   return cachedFetch(`/api/dramas/${id}?${params.toString()}`, 15 * 60 * 1000);
 }

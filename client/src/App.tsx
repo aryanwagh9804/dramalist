@@ -719,6 +719,7 @@ export function App() {
       {/* Drama Detail Sheet */}
       <DramaDetailSheet
         drama={selectedDrama}
+        catalog={filters.catalog}
         region={filters.region}
         language={filters.language}
         saved={selectedDrama ? savedIds.has(selectedDrama.id) : false}

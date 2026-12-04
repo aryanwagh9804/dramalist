@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { Bookmark, ExternalLink, Play, Star, Tv } from "lucide-react";
 import { Button, Glass, Sheet, Spinner } from "glisse";
 import { fetchDramaDetail } from "../api";
-import type { DramaDetail, DramaSummary } from "../types";
+import type { CatalogId, DramaDetail, DramaSummary } from "../types";
 
 interface DramaDetailSheetProps {
   drama: DramaSummary | null;
+  catalog: CatalogId;
   region: string;
   language: string;
   saved: boolean;
@@ -16,6 +17,7 @@ interface DramaDetailSheetProps {
 
 export function DramaDetailSheet({
   drama,
+  catalog,
   region,
   language,
   saved,
@@ -33,7 +35,7 @@ export function DramaDetailSheet({
     }
     let cancelled = false;
     setLoading(true);
-    fetchDramaDetail(drama.id, region, drama.media_type || "tv", language)
+    fetchDramaDetail(drama.id, region, drama.media_type || "tv", language, catalog)
       .then((res) => {
         if (!cancelled) setDetail(res);
       })
@@ -44,7 +46,7 @@ export function DramaDetailSheet({
     return () => {
       cancelled = true;
     };
-  }, [drama?.id, drama?.media_type, region, language]);
+  }, [drama?.id, drama?.media_type, catalog, region, language]);
 
   const active = detail || drama;
   const providers = detail?.watch_providers?.flatrate?.length
