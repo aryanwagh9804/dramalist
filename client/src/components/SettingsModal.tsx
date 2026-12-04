@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button, Modal } from "glisse";
 import { clearClientCache } from "../api";
-import { CATALOG_ITEMS, LANGUAGE_ITEMS, REGION_ITEMS } from "../constants";
+import { CATALOG_ITEMS, REGION_ITEMS } from "../constants";
 import type { CatalogId } from "../types";
 import { GlassSelect } from "./GlassSelect";
 
@@ -10,10 +10,8 @@ interface SettingsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   catalog: CatalogId;
-  language: string;
   region: string;
   onCatalogChange: (catalog: CatalogId) => void;
-  onLanguageChange: (language: string) => void;
   onRegionChange: (region: string) => void;
 }
 
@@ -21,10 +19,8 @@ export function SettingsModal({
   open,
   onOpenChange,
   catalog,
-  language,
   region,
   onCatalogChange,
-  onLanguageChange,
   onRegionChange,
 }: SettingsModalProps) {
   const [notice, setNotice] = useState("");
@@ -57,22 +53,6 @@ export function SettingsModal({
               setNotice(`Catalog switched to ${label}.`);
             }}
             items={CATALOG_ITEMS}
-          />
-        </div>
-
-        <div className="filter-group">
-          <span className="filter-label">Metadata Language</span>
-          <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
-            Shows titles and synopses in your chosen language when available on TMDB.
-          </p>
-          <GlassSelect
-            value={language}
-            onValueChange={(nextLang) => {
-              onLanguageChange(nextLang);
-              const label = LANGUAGE_ITEMS.find((l) => l.value === nextLang)?.label || nextLang;
-              setNotice(`Language switched to ${label}.`);
-            }}
-            items={LANGUAGE_ITEMS}
           />
         </div>
 

@@ -25,7 +25,6 @@ import { SettingsModal } from "./components/SettingsModal";
 import {
   CATALOG_ITEMS,
   getCatalogLabel,
-  LANGUAGE_ITEMS,
   REGION_ITEMS,
 } from "./constants";
 import type { CatalogId, DramaFilters, DramaSummary, Genre } from "./types";
@@ -33,28 +32,27 @@ import type { CatalogId, DramaFilters, DramaSummary, Genre } from "./types";
 const PREFS_STORAGE_KEY = "dramalist_prefs_v1";
 const SAVED_STORAGE_KEY = "kdrama_saved_v1";
 
-function loadPrefs(): { catalog: CatalogId; language: string; region: string } {
+function loadPrefs(): { catalog: CatalogId; region: string } {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
         catalog: parsed.catalog || "kdrama",
-        language: parsed.language || "en-US",
         region: parsed.region || "US",
       };
     }
   } catch {
     // ignore
   }
-  return { catalog: "kdrama", language: "en-US", region: "US" };
+  return { catalog: "kdrama", region: "US" };
 }
 
 function getInitialFilters(): DramaFilters {
   const prefs = loadPrefs();
   return {
     catalog: prefs.catalog,
-    language: prefs.language,
+    language: "en-US",
     region: prefs.region,
     query: "",
     genre: "",
@@ -546,22 +544,6 @@ export function App() {
                 </div>
 
                 <div className="filter-group">
-                  <span className="filter-label">Metadata Language</span>
-                  <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
-                    Shows titles and synopses in your chosen language when available on TMDB.
-                  </p>
-                  <GlassSelect
-                    value={filters.language}
-                    onValueChange={(language) => {
-                      updateFilters({ language, page: 1 });
-                      const label = LANGUAGE_ITEMS.find((l) => l.value === language)?.label || language;
-                      setCacheNotice(`Language switched to ${label}.`);
-                    }}
-                    items={LANGUAGE_ITEMS}
-                  />
-                </div>
-
-                <div className="filter-group">
                   <span className="filter-label">Default Watch Region</span>
                   <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
                     Controls which country&apos;s Netflix, Prime Video, and Disney+ catalog availability is shown.
@@ -750,12 +732,10 @@ export function App() {
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         catalog={filters.catalog}
-        language={filters.language}
         region={filters.region}
         onCatalogChange={(catalog) =>
           updateFilters({ catalog, genre: "", status: "all", page: 1 })
         }
-        onLanguageChange={(language) => updateFilters({ language, page: 1 })}
         onRegionChange={(region) => updateFilters({ region, page: 1 })}
       />
     </>

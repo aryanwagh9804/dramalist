@@ -52,6 +52,7 @@ export interface DramaDetail extends DramaSummary {
   number_of_episodes: number;
   runtime: number;
   status: string;
+  spoken_languages?: string[];
   trailer_key: string | null;
   networks: { id: number; name: string; logo_url: string | null }[];
   cast: CastMember[];

@@ -528,6 +528,7 @@ app.get("/api/dramas/:id", async (req, res) => {
       number_of_episodes: data.number_of_episodes || 0,
       runtime: data.runtime || (data.episode_run_time ? data.episode_run_time[0] : 0) || 0,
       status: data.status || "Unknown",
+      spoken_languages: (data.spoken_languages || []).map((l) => l.english_name || l.name).filter(Boolean),
       trailer_key: trailer ? trailer.key : null,
       networks: (data.networks || []).map((n) => ({
         id: n.id,

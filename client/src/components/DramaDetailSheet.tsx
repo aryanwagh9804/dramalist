@@ -248,6 +248,24 @@ export function DramaDetailSheet({
           </div>
 
           <div className="filter-group">
+            <span className="filter-label">Audio &amp; Dubs</span>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <Glass
+                variant="regular"
+                style={{ padding: "6px 12px", borderRadius: 999, fontSize: 12, fontWeight: 600 }}
+              >
+                Original:{" "}
+                {detail?.spoken_languages && detail.spoken_languages.length > 0
+                  ? detail.spoken_languages.join(", ")
+                  : active.original_language?.toUpperCase() || "Korean"}
+              </Glass>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                Dubbed tracks (e.g. Hindi/English) are listed per platform on JustWatch.
+              </span>
+            </div>
+          </div>
+
+          <div className="filter-group">
             <span className="filter-label">Synopsis</span>
             <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: "var(--text-secondary)" }}>
               {active.overview}
